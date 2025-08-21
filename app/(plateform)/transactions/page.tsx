@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
-  Search, Filter, Calendar, ChevronDown, ArrowUpDown, Download, X
+  Search, Filter, Calendar, ChevronDown, Download, X
 } from "lucide-react";
 
 type TxType = "expense" | "income";

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import {
-  Plus, Calendar, ChevronDown, ChevronUp, Search,
+  Calendar, ChevronDown, ChevronUp, Search,
   Plane, Home, Gift, Wrench, AlertTriangle, CheckCircle2
 } from "lucide-react";
 

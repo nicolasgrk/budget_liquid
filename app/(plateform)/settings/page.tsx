@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   User, Mail, Globe, Languages, CreditCard, Bell, Shield,
-  Download, Upload, Trash2, Sun, Moon, Bot, Accessibility,
+  Download, Upload, Trash2, Bot, Accessibility,
   KeyRound, Calendar, LogOut
 } from "lucide-react";
 import ThemeSwitcher from "@/composants/ThemeSwitcher";
+import type { Theme } from "@/types/ui";
 
 type Tab = "account" | "preferences" | "notifications" | "security" | "data";
 
@@ -43,7 +44,7 @@ export default function SettingsPage() {
     URL.revokeObjectURL(url);
   };
 
-  // barre d’onglets compacte (auto-width)
+  // onglets compacts
   const Tabs = (
     <fieldset className="segmented segmented--auto glass-panel shrink-0">
       <legend className="sr-only">Sections</legend>
@@ -87,25 +88,31 @@ export default function SettingsPage() {
       </div>
 
       {/* PANELS */}
-      {tab === "account" && <AccountPanel
-        name={name} setName={setName}
-        email={email} setEmail={setEmail}
-      />}
+      {tab === "account" && (
+        <AccountPanel
+          name={name} setName={setName}
+          email={email} setEmail={setEmail}
+        />
+      )}
 
-      {tab === "preferences" && <PreferencesPanel
-        currency={currency} setCurrency={setCurrency}
-        locale={locale} setLocale={setLocale}
-        monthStart={monthStart} setMonthStart={setMonthStart}
-        reducedMotion={reducedMotion} setReducedMotion={setReducedMotion}
-        tipsAI={tipsAI} setTipsAI={setTipsAI}
-      />}
+      {tab === "preferences" && (
+        <PreferencesPanel
+          currency={currency} setCurrency={setCurrency}
+          locale={locale} setLocale={setLocale}
+          monthStart={monthStart} setMonthStart={setMonthStart}
+          reducedMotion={reducedMotion} setReducedMotion={setReducedMotion}
+          tipsAI={tipsAI} setTipsAI={setTipsAI}
+        />
+      )}
 
-      {tab === "notifications" && <NotificationsPanel
-        notifEmail={notifEmail} setNotifEmail={setNotifEmail}
-        notifPush={notifPush} setNotifPush={setNotifPush}
-        notifBudget={notifBudget} setNotifBudget={setNotifBudget}
-        notifBills={notifBills} setNotifBills={setNotifBills}
-      />}
+      {tab === "notifications" && (
+        <NotificationsPanel
+          notifEmail={notifEmail} setNotifEmail={setNotifEmail}
+          notifPush={notifPush} setNotifPush={setNotifPush}
+          notifBudget={notifBudget} setNotifBudget={setNotifBudget}
+          notifBills={notifBills} setNotifBills={setNotifBills}
+        />
+      )}
 
       {tab === "security" && <SecurityPanel twoFA={twoFA} setTwoFA={setTwoFA} />}
 
@@ -113,7 +120,7 @@ export default function SettingsPage() {
         <DataPanel
           onExport={(kind) => exportData(kind)}
           onImport={() => alert("Import (démo) — brancher un vrai parseur plus tard")}
-          onDelete={() => confirm("Supprimer le compte ? (démo)") && alert("Compte supprimé (simulé)") }
+          onDelete={() => confirm("Supprimer le compte ? (démo)") && alert("Compte supprimé (simulé)")}
         />
       )}
     </div>
@@ -153,14 +160,20 @@ function AccountPanel({
         {/* Infos */}
         <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-4">
           <Field label="Nom complet">
-            <input value={name} onChange={(e)=>setName(e.target.value)}
-              className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-white/20 focus:bg-white/10" />
+            <input
+              value={name}
+              onChange={(e)=>setName(e.target.value)}
+              className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-white/20 focus:bg-white/10"
+            />
           </Field>
           <Field label="Email">
             <div className="relative">
               <Mail size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-70"/>
-              <input value={email} onChange={(e)=>setEmail(e.target.value)}
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-white/20 focus:bg-white/10" />
+              <input
+                value={email}
+                onChange={(e)=>setEmail(e.target.value)}
+                className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-white/20 focus:bg-white/10"
+              />
             </div>
           </Field>
 
@@ -195,7 +208,11 @@ function PreferencesPanel({
     () => new Intl.NumberFormat(locale, { style:"currency", currency }).format,
     [currency, locale]
   );
-
+  const setThemeProxy: React.Dispatch<React.SetStateAction<Theme>> = (value) => {
+    const prev = (document.body.getAttribute("data-theme") as Theme) ?? "light";
+    const next = typeof value === "function" ? (value as (p: Theme) => Theme)(prev) : value;
+    document.body.setAttribute("data-theme", next);
+  };
   return (
     <section className="glass-panel rounded-2xl p-4 sm:p-6 border border-white/10 space-y-6">
       <header className="flex items-center gap-2">
@@ -206,8 +223,7 @@ function PreferencesPanel({
       {/* Thème */}
       <div>
         <p className="text-sm text-muted mb-2">Thème</p>
-        {/* On réutilise ton ThemeSwitcher pour rester cohérent */}
-        <ThemeSwitcher setTheme={(t)=>document.body.setAttribute("data-theme", t as any)} />
+      <ThemeSwitcher setTheme={setThemeProxy} />
       </div>
 
       {/* Langue & devise */}
@@ -215,8 +231,11 @@ function PreferencesPanel({
         <Field label="Langue">
           <div className="relative">
             <Languages size={16} className="absolute left-3 top-1/2 -translate-y-1/2 opacity-70"/>
-            <select value={locale} onChange={(e)=>setLocale(e.target.value as any)}
-              className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-white/20 focus:bg-white/10">
+            <select
+              value={locale}
+              onChange={(e)=>setLocale(e.target.value as "fr-FR" | "en-US")}
+              className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-white/20 focus:bg-white/10"
+            >
               <option value="fr-FR">Français</option>
               <option value="en-US">English</option>
             </select>
@@ -225,8 +244,11 @@ function PreferencesPanel({
 
         <Field label="Devise">
           <div className="relative">
-            <select value={currency} onChange={(e)=>setCurrency(e.target.value as any)}
-              className="w-full pl-3 pr-8 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-white/20 focus:bg-white/10">
+            <select
+              value={currency}
+              onChange={(e)=>setCurrency(e.target.value as "EUR" | "USD" | "GBP")}
+              className="w-full pl-3 pr-8 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none focus:border-white/20 focus:bg-white/10"
+            >
               <option value="EUR">Euro (EUR)</option>
               <option value="USD">Dollar (USD)</option>
               <option value="GBP">Livre (GBP)</option>
@@ -236,9 +258,11 @@ function PreferencesPanel({
 
         <Field label="Premier jour du mois (budgets)">
           <div className="flex items-center gap-3">
-            <input type="range" min={1} max={28} value={monthStart}
+            <input
+              type="range" min={1} max={28} value={monthStart}
               onChange={(e)=>setMonthStart(Number(e.target.value))}
-              className="flex-1 accent-white/70" />
+              className="flex-1 accent-white/70"
+            />
             <span className="text-sm glass-panel border border-white/10 rounded-lg px-2 py-1">{monthStart}</span>
           </div>
         </Field>
@@ -268,10 +292,19 @@ function PreferencesPanel({
   );
 }
 
+type BoolSetter = React.Dispatch<React.SetStateAction<boolean>>;
+
+type NotificationsProps = {
+  notifEmail: boolean;  setNotifEmail: BoolSetter;
+  notifPush: boolean;   setNotifPush: BoolSetter;
+  notifBudget: boolean; setNotifBudget: BoolSetter;
+  notifBills: boolean;  setNotifBills: BoolSetter;
+};
+
 function NotificationsPanel({
   notifEmail, setNotifEmail, notifPush, setNotifPush,
   notifBudget, setNotifBudget, notifBills, setNotifBills,
-}: any) {
+}: NotificationsProps) {
   return (
     <section className="glass-panel rounded-2xl p-4 sm:p-6 border border-white/10 space-y-4">
       <header className="flex items-center gap-2">
@@ -315,7 +348,6 @@ function SecurityPanel({ twoFA, setTwoFA }: { twoFA: boolean; setTwoFA: (v:boole
         <h2 className="font-semibold">Sécurité</h2>
       </header>
 
-      {/* Changer le mot de passe (démo) */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Field label="Mot de passe actuel"><input type="password" className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none"/></Field>
         <Field label="Nouveau mot de passe"><input type="password" className="w-full px-3 py-2.5 rounded-xl bg-white/5 border border-white/10 outline-none"/></Field>
@@ -325,7 +357,6 @@ function SecurityPanel({ twoFA, setTwoFA }: { twoFA: boolean; setTwoFA: (v:boole
         <KeyRound size={16}/> Mettre à jour (démo)
       </button>
 
-      {/* 2FA */}
       <div className="glass-panel border border-white/10 rounded-xl p-4">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -339,13 +370,13 @@ function SecurityPanel({ twoFA, setTwoFA }: { twoFA: boolean; setTwoFA: (v:boole
   );
 }
 
-function DataPanel({
-  onExport, onImport, onDelete
-}: {
+type DataPanelProps = {
   onExport: (kind: "csv" | "json") => void;
   onImport: () => void;
   onDelete: () => void;
-}) {
+};
+
+function DataPanel({ onExport, onImport, onDelete }: DataPanelProps) {
   return (
     <section className="glass-panel rounded-2xl p-4 sm:p-6 border border-white/10 space-y-6">
       <header className="flex items-center gap-2">

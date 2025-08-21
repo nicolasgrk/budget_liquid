@@ -7,6 +7,7 @@ import {
   BarElement, PointElement, LineElement, ArcElement,
   Tooltip, Legend, Title, Filler,
 } from "chart.js";
+import type { ChartData, ChartOptions } from "chart.js";
 import { Bar, Radar } from "react-chartjs-2";
 import { ArrowUpRight, ArrowDownRight, Calendar, Sparkles } from "lucide-react";
 
@@ -17,7 +18,7 @@ ChartJS.register(
 );
 
 /** ------------------------------------------------------------------------ */
-/** Demo data – tu remplaceras par tes vraies transactions plus tard        **/
+/** Demo data                                                                */
 /** ------------------------------------------------------------------------ */
 type Tx = {
   id: string;
@@ -28,7 +29,8 @@ type Tx = {
   merchant?: string;
 };
 
-const CATS = ["Food", "Shopping", "Bills", "Transport", "Entertainment", "Health", "Other"] as const;
+const CATS = ["Food","Shopping","Bills","Transport","Entertainment","Health","Other"] as const;
+type Cat = (typeof CATS)[number];
 
 const DEMO: Tx[] = [
   // Août
@@ -63,22 +65,20 @@ const DEMO: Tx[] = [
   { id:"ma2", date:"2025-03-15", label:"Salaire", amount:3500, category:"Income", merchant:"Entreprise" },
 ];
 
-/** ------------------------------------------------------------------------ */
-/** Helpers                                                                  */
-/** ------------------------------------------------------------------------ */
+/** Helpers ******************************************************************/
 function startOfDay(d: Date) { const x = new Date(d); x.setHours(0,0,0,0); return x; }
 function addDays(d: Date, n: number) { const x = new Date(d); x.setDate(x.getDate()+n); return x; }
 function daysBetween(a: Date, b: Date) { return Math.ceil((startOfDay(b).getTime()-startOfDay(a).getTime())/86400000); }
 function monthKey(d: Date) { return d.toLocaleDateString("fr-FR",{month:"short"}); }
 
-const palette = {
-  Food:        "rgba(251,146,60,0.8)",      // orange
-  Shopping:    "rgba(236,72,153,0.8)",      // pink
-  Bills:       "rgba(139,92,246,0.8)",      // violet
-  Transport:   "rgba(59,130,246,0.8)",      // blue
-  Entertainment:"rgba(16,185,129,0.8)",     // green
-  Health:      "rgba(244,114,182,0.8)",     // rose
-  Other:       "rgba(148,163,184,0.8)",     // slate
+const palette: Record<Cat, string> = {
+  Food: "rgba(251,146,60,0.8)",
+  Shopping: "rgba(236,72,153,0.8)",
+  Bills: "rgba(139,92,246,0.8)",
+  Transport: "rgba(59,130,246,0.8)",
+  Entertainment: "rgba(16,185,129,0.8)",
+  Health: "rgba(244,114,182,0.8)",
+  Other: "rgba(148,163,184,0.8)",
 };
 
 const whiteTicks = {
@@ -90,16 +90,17 @@ const basePlugins = {
   tooltip:{ titleColor:"#fff", bodyColor:"#fff" },
 };
 
-/** ------------------------------------------------------------------------ */
-/** Page                                                                      */
-/** ------------------------------------------------------------------------ */
+const isCat = (x: string): x is Cat =>
+  (CATS as readonly string[]).includes(x);
+
+/** Page *********************************************************************/
 type Range = "30d" | "90d" | "365d";
 
 export default function StatisticsPage() {
   const [range, setRange] = useState<Range>("90d");
 
   // bornes de la période
-  const now = new Date();
+  const now = useMemo(() => new Date(), []);
   const from = useMemo(() => {
     const d = new Date(now);
     if (range === "30d") d.setDate(d.getDate()-29);
@@ -108,13 +109,14 @@ export default function StatisticsPage() {
     return startOfDay(d);
   }, [range, now]);
 
-  // transactions de la période (expenses & incomes)
-  const tx = useMemo(() => {
-    return DEMO.filter(t => {
+  // transactions de la période
+  const tx = useMemo(
+    () => DEMO.filter(t => {
       const d = new Date(t.date);
       return d >= from && d <= now;
-    });
-  }, [from, now]);
+    }),
+    [from, now]
+  );
 
   // KPIs
   const kpis = useMemo(() => {
@@ -125,7 +127,7 @@ export default function StatisticsPage() {
     return { expenses: exp, incomes: inc, net: inc + exp, perDay };
   }, [tx, from, now]);
 
-  // Mois présents dans la période (labels)
+  // Mois présents (labels)
   const months = useMemo(() => {
     const labels: string[] = [];
     const d = new Date(from);
@@ -133,58 +135,55 @@ export default function StatisticsPage() {
       labels.push(monthKey(d));
       d.setMonth(d.getMonth()+1);
     }
-    // éviter doublons type "août" × 2 si on commence le 31
     return Array.from(new Set(labels));
   }, [from, now]);
 
-  // Bar empilée: Dépenses par catégorie par mois
-const stacked = useMemo(() => {
-  // 1) Aggrégation robuste
-  const byMonthCat: Record<string, Record<string, number>> = {};
+  /** Bar empilée: Dépenses par catégorie par mois ***************************/
+  const stacked: ChartData<"bar"> = useMemo(() => {
+    const byMonthCat: Record<string, Partial<Record<Cat, number>>> = {};
+    tx.forEach(t => {
+      if (t.amount >= 0) return;
+      const m = monthKey(new Date(t.date));
+      const cat: Cat = isCat(t.category) ? t.category : "Other";
+      if (!byMonthCat[m]) byMonthCat[m] = {};
+      byMonthCat[m]![cat] = (byMonthCat[m]![cat] ?? 0) + Math.abs(t.amount);
+    });
 
-  tx.forEach((t) => {
-    if (t.amount >= 0) return; // uniquement les dépenses
-    const m = monthKey(new Date(t.date));                     // ex: "août"
-    const cat = (CATS as readonly string[]).includes(t.category as any)
-      ? (t.category as (typeof CATS)[number])
-      : "Other";
+    const labels = months.length ? months : Object.keys(byMonthCat);
+    const datasets = (CATS as readonly Cat[]).map((c) => ({
+      label: c,
+      data: labels.map(m => byMonthCat[m]?.[c] ?? 0),
+      backgroundColor: palette[c],
+      stack: "expenses",
+    }));
 
-    // 👉 assure l'existence du seau du mois
-    if (!byMonthCat[m]) byMonthCat[m] = {};
+    return { labels, datasets };
+  }, [tx, months]);
 
-    byMonthCat[m][cat] = (byMonthCat[m][cat] ?? 0) + Math.abs(t.amount);
-  });
+  const stackedOptions: ChartOptions<"bar"> = {
+    responsive: true, maintainAspectRatio: false,
+    plugins: { ...basePlugins, legend: { labels: { color: "#fff" } } },
+    scales: { x: { stacked: true, ...whiteTicks }, y: { stacked: true, ...whiteTicks } },
+  };
 
-  // 2) Labels à afficher (si months[] vide ou dé-sync, on prend ceux réellement présents)
-  const labels = months.length ? months : Object.keys(byMonthCat);
+  /** Radar: répartition par catégorie (période courante vs précédente) ******/
+  const radar: ChartData<"radar"> = useMemo(() => {
+    const prevFrom = range === "30d" ? addDays(from, -30)
+                     : range === "90d" ? addDays(from, -90)
+                     : addDays(from, -365);
 
-  // 3) Jeux de données empilés, une série par catégorie
-  const datasets = (CATS as readonly string[]).map((c) => ({
-    label: c,
-    data: labels.map((m) => byMonthCat[m]?.[c] ?? 0),
-    backgroundColor: (palette as any)[c] ?? "rgba(148,163,184,0.8)",
-    stack: "expenses",
-  }));
-
-  return { labels, datasets };
-}, [tx, months]);
-
-  // Radar: répartition par catégorie (période courante vs période précédente)
-  const radar = useMemo(() => {
-    const prevFrom = range === "30d" ? addDays(from, -30) :
-                     range === "90d" ? addDays(from, -90) :
-                     addDays(from, -365);
     const prevTx = DEMO.filter(t => {
       const d = new Date(t.date);
       return d >= prevFrom && d < from;
     });
 
     const sumCat = (arr: Tx[]) => {
-      const acc: Record<string, number> = {};
-      for (const c of CATS) acc[c] = 0;
+      const acc: Record<Cat, number> = {
+        Food:0, Shopping:0, Bills:0, Transport:0, Entertainment:0, Health:0, Other:0
+      };
       arr.forEach(t => {
         if (t.amount >= 0) return;
-        const cat = CATS.includes(t.category as any) ? t.category : "Other";
+        const cat: Cat = isCat(t.category) ? t.category : "Other";
         acc[cat] += Math.abs(t.amount);
       });
       return acc;
@@ -194,18 +193,18 @@ const stacked = useMemo(() => {
     const prev = sumCat(prevTx);
 
     return {
-      labels: CATS as unknown as string[],
+      labels: Array.from(CATS),
       datasets: [
         {
           label: "Actuel",
-          data: CATS.map(c => cur[c]),
+          data: Array.from(CATS).map(c => cur[c]),
           borderColor: "rgba(99,102,241,1)",
           backgroundColor: "rgba(99,102,241,0.25)",
           pointBackgroundColor: "#fff",
         },
         {
           label: "Précédent",
-          data: CATS.map(c => prev[c]),
+          data: Array.from(CATS).map(c => prev[c]),
           borderColor: "rgba(236,72,153,1)",
           backgroundColor: "rgba(236,72,153,0.18)",
           pointBackgroundColor: "#fff",
@@ -214,45 +213,7 @@ const stacked = useMemo(() => {
     };
   }, [tx, from, range]);
 
-  // Weekday pattern
-  const weekdayBar = useMemo(() => {
-    const days = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
-    const sums = new Array(7).fill(0);
-    tx.forEach(t => {
-      if (t.amount >= 0) return;
-      const d = new Date(t.date); // 0=Dim ... 6=Sam
-      const idx = (d.getDay()+6) % 7; // 0=>Lun
-      sums[idx] += Math.abs(t.amount);
-    });
-    return {
-      labels: days,
-      datasets: [{ label: "Dépenses", data: sums, backgroundColor: "rgba(192,132,252,0.85)" }],
-    };
-  }, [tx]);
-
-  // Top marchands (dépenses)
-  const topMerchants = useMemo(() => {
-    const map = new Map<string, number>();
-    tx.forEach(t => {
-      if (t.amount >= 0) return;
-      const key = t.merchant ?? t.label;
-      map.set(key, (map.get(key) ?? 0) + Math.abs(t.amount));
-    });
-    return Array.from(map.entries())
-      .sort((a,b)=>b[1]-a[1])
-      .slice(0,6);
-  }, [tx]);
-
-  const stackedOptions = {
-    responsive: true, maintainAspectRatio: false,
-    plugins: { ...basePlugins, legend: { labels: { color: "#fff" } } },
-    scales: {
-      x: { stacked: true, ...whiteTicks },
-      y: { stacked: true, ...whiteTicks },
-    },
-  };
-
-  const radarOptions = {
+  const radarOptions: ChartOptions<"radar"> = {
     responsive: true, maintainAspectRatio: false,
     plugins: { ...basePlugins, legend: { labels: { color: "#fff" } } },
     scales: {
@@ -265,7 +226,35 @@ const stacked = useMemo(() => {
     },
   };
 
-  const weekdayOptions = {
+  /** Rythme par jour de semaine *********************************************/
+  const weekdayBar: ChartData<"bar"> = useMemo(() => {
+    const days = ["Lun","Mar","Mer","Jeu","Ven","Sam","Dim"];
+    const sums = new Array(7).fill(0);
+    tx.forEach(t => {
+      if (t.amount >= 0) return;
+      const d = new Date(t.date);
+      const idx = (d.getDay()+6) % 7; // 0=>Lun
+      sums[idx] += Math.abs(t.amount);
+    });
+    return {
+      labels: days,
+      datasets: [{ label: "Dépenses", data: sums, backgroundColor: "rgba(192,132,252,0.85)" }],
+    };
+  }, [tx]);
+
+  const topMerchants = useMemo<[string, number][]>(() => {
+  const map = new Map<string, number>();
+  tx.forEach(t => {
+    if (t.amount >= 0) return;               // on ne garde que les dépenses
+    const key = t.merchant ?? t.label;        // fallback sur le libellé
+    map.set(key, (map.get(key) ?? 0) + Math.abs(t.amount));
+  });
+  return Array.from(map.entries())
+    .sort((a,b)=>b[1]-a[1])
+    .slice(0, 6);
+}, [tx]);
+
+  const weekdayOptions: ChartOptions<"bar"> = {
     responsive: true, maintainAspectRatio: false,
     plugins: { ...basePlugins, legend: { display: false } },
     scales: { x: whiteTicks, y: whiteTicks },
@@ -274,9 +263,7 @@ const stacked = useMemo(() => {
   const fmtMoney = (v:number) =>
     new Intl.NumberFormat("fr-FR",{style:"currency",currency:"EUR"}).format(v);
 
-  const rangeLabel = range === "30d" ? "30 jours"
-                    : range === "90d" ? "90 jours"
-                    : "12 mois";
+  const rangeLabel = range === "30d" ? "30 jours" : range === "90d" ? "90 jours" : "12 mois";
 
   return (
     <div className="space-y-6">
@@ -340,7 +327,7 @@ const stacked = useMemo(() => {
             <h3 className="font-semibold">Dépenses par catégorie / mois</h3>
           </div>
           <div className="h-[280px]">
-            <Bar data={stacked} options={stackedOptions as any} />
+            <Bar data={stacked} options={stackedOptions} />
           </div>
         </section>
 
@@ -351,7 +338,7 @@ const stacked = useMemo(() => {
             <h3 className="font-semibold">Répartition par catégorie</h3>
           </div>
           <div className="h-[280px]">
-            <Radar data={radar} options={radarOptions as any} />
+            <Radar data={radar} options={radarOptions} />
           </div>
         </section>
 
@@ -362,7 +349,7 @@ const stacked = useMemo(() => {
             <h3 className="font-semibold">Rythme des dépenses par jour de semaine</h3>
           </div>
           <div className="h-[240px]">
-            <Bar data={weekdayBar} options={weekdayOptions as any} />
+            <Bar data={weekdayBar} options={weekdayOptions} />
           </div>
         </section>
 
